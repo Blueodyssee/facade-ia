@@ -100,12 +100,11 @@ export function getColorById(id: string | undefined | null): PaletteColor | unde
 }
 
 /** Champs exposés au client (sans recolorPrompt). */
-export function toPublicColor(c: PaletteColor, reason: string) {
+export function toPublicColor(c: PaletteColor) {
   return {
     id: c.id,
     name: c.name,
     fullName: c.fullName,
     hex: c.hex,
-    reason,
   };
 }

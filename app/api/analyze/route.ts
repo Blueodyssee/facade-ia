@@ -39,7 +39,7 @@ export async function POST(req: NextRequest) {
       },
       body: JSON.stringify({
         model: 'anthropic/claude-sonnet-4.6',
-        max_tokens: 600,
+        max_tokens: 80,
         messages: [
           {
             role: 'user',
@@ -50,23 +50,13 @@ export async function POST(req: NextRequest) {
               },
               {
                 type: 'text',
-                text: `Tu es un consultant expert en couleurs pour façades de bâtiments.
+                text: `Cette image est-elle une photographie de façade de bâtiment (maison, immeuble, murs extérieurs) ?
 
-Analyse cette image de façade et rédige, pour CHACUNE des ${COLORS.length} couleurs ci-dessous, une courte phrase en français (max 20 mots) expliquant POURQUOI cette couleur serait belle sur CETTE façade spécifique. Considère le style architectural, l'environnement, les matériaux visibles.
+Réponds UNIQUEMENT avec ce JSON, sans autre texte :
+{"isValidFacade":true}
 
-Les ${COLORS.length} couleurs (dans cet ordre) : ${COLORS.map((c) => `${c.fullName}`).join(', ')}.
-
-Réponds UNIQUEMENT avec ce JSON valide, sans aucun texte avant ou après :
-{
-  "isValidFacade": true,
-  "colors": [
-${COLORS.map(
-  (c) => `    { "id": "${c.id}", "reason": "Ta phrase personnalisée pour ${c.fullName}..." }`
-).join(',\n')}
-  ]
-}
-
-Si l'image ne montre pas une façade de bâtiment, mets "isValidFacade": false et des reasons génériques.`,
+Si ce n'est pas une façade (paysage, intérieur, objet, personne, etc.) :
+{"isValidFacade":false}`,
               },
             ],
           },
@@ -102,21 +92,7 @@ Si l'image ne montre pas une façade de bâtiment, mets "isValidFacade": false e
 
     const parsed = JSON.parse(jsonMatch[0]);
 
-    const reasonsById: Record<string, string> = {};
-    if (Array.isArray(parsed.colors)) {
-      parsed.colors.forEach((c: { id?: string; reason?: string }, i: number) => {
-        const key = c.id || COLORS[i]?.id;
-        if (key && c.reason) reasonsById[key] = c.reason;
-      });
-    }
-
-    // Pas de recolorPrompt côté client
-    const colors = COLORS.map((c) =>
-      toPublicColor(
-        c,
-        reasonsById[c.id] || `Une teinte ${c.name.toLowerCase()} qui valorise cette façade.`
-      )
-    );
+    const colors = COLORS.map((c) => toPublicColor(c));
 
     return NextResponse.json({
       isValidFacade: parsed.isValidFacade !== false,

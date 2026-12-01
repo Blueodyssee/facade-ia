@@ -8,6 +8,7 @@ import {
   shareFacadeImage,
   canShareFiles,
 } from './lib/export';
+import ComparisonSlider from './components/ComparisonSlider';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -16,7 +17,11 @@ type Color = {
   name: string;
   fullName: string;
   hex: string;
-  reason: string;
+};
+
+type CachedSim = {
+  result: string;
+  watermarked?: string;
 };
 
 type AppStep = 'upload' | 'analyzing' | 'colors' | 'recoloring' | 'result';
@@ -182,17 +187,47 @@ function UploadIcon() {
   );
 }
 
+/** Teintes façade actuelles, assez foncées pour rester lisibles sur fond clair. */
+const TITLE_FACADE_COLORS = [
+  '#BB633D', // terre de sienne
+  '#7A8B5C', // vert sauge
+  '#5C6570', // ardoise
+  '#A46B3F', // brun doux
+  '#C49A4A', // ocre
+  '#8B6E5A', // taupe
+  '#6B7C8A', // gris-bleu contemporain
+  '#B07050', // terracotta
+];
+
+function ColorCyclingWord({ children }: { children: string }) {
+  const [index, setIndex] = useState(0);
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setIndex((n) => (n + 1) % TITLE_FACADE_COLORS.length);
+    }, 2000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  return (
+    <span
+      className="transition-colors duration-700"
+      style={{ color: TITLE_FACADE_COLORS[index] }}
+    >
+      {children}
+    </span>
+  );
+}
+
 // ─── Loading skeleton ─────────────────────────────────────────────────────────
 
 function ColorCardSkeleton() {
   return (
     <div className="rounded-2xl overflow-hidden bg-white shadow-sm border border-gray-100 animate-pulse">
       <div className="h-40 animate-shimmer" />
-      <div className="p-5 space-y-3">
-        <div className="h-5 bg-gray-100 rounded-full w-3/4" />
-        <div className="h-3 bg-gray-100 rounded-full w-1/3" />
-        <div className="h-4 bg-gray-100 rounded-full w-full" />
-        <div className="h-4 bg-gray-100 rounded-full w-2/3" />
+      <div className="p-4 space-y-2">
+        <div className="h-3 bg-gray-100 rounded-full w-1/4" />
+        <div className="h-5 bg-gray-100 rounded-full w-2/3" />
       </div>
     </div>
   );
@@ -204,47 +239,51 @@ function ColorCard({
   color,
   onSelect,
   disabled,
+  selected,
+  cached,
 }: {
   color: Color;
   onSelect: () => void;
   disabled?: boolean;
+  selected?: boolean;
+  cached?: boolean;
 }) {
   return (
     <button
       type="button"
       onClick={onSelect}
       disabled={disabled}
-      className="group text-left rounded-2xl overflow-hidden bg-white shadow-sm border border-gray-100 hover:shadow-lg hover:border-gray-200 hover:-translate-y-1 transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-gray-900 focus:ring-offset-2 disabled:opacity-60 disabled:pointer-events-none disabled:hover:translate-y-0"
+      aria-pressed={selected}
+      className={`text-left rounded-2xl overflow-hidden bg-white shadow-sm border transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-gray-900 focus:ring-offset-2 disabled:opacity-60 disabled:pointer-events-none ${
+        selected
+          ? 'border-gray-900 ring-2 ring-gray-900 ring-offset-2 shadow-md'
+          : 'border-gray-100 hover:shadow-lg hover:border-gray-200 hover:-translate-y-0.5'
+      }`}
     >
-      {/* Color swatch */}
       <div
-        className="h-44 w-full relative"
+        className="h-36 sm:h-44 w-full relative"
         style={{ backgroundColor: color.hex }}
       >
-        <div className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex items-center justify-center bg-black/10 backdrop-blur-[1px]">
-          <span className="bg-white text-gray-900 text-sm font-semibold px-5 py-2 rounded-full shadow-lg">
-            Choisir cette couleur
+        {cached && (
+          <span className="absolute top-2 right-2 bg-white text-gray-900 text-[11px] font-semibold px-2 py-0.5 rounded-full shadow flex items-center gap-1">
+            <svg className="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+            </svg>
+            Simulée
           </span>
-        </div>
+        )}
+        {selected && (
+          <div className="absolute inset-x-0 bottom-0 flex justify-center pb-2">
+            <span className="bg-white text-gray-900 text-xs font-semibold px-3 py-1 rounded-full shadow">
+              Sélectionnée
+            </span>
+          </div>
+        )}
       </div>
 
-      {/* Card info */}
-      <div className="p-5 space-y-1.5">
-        <div className="flex items-start justify-between gap-2">
-          <div>
-            <p className="text-xs font-semibold text-gray-400 uppercase tracking-widest">{color.id}</p>
-            <p className="text-lg font-semibold text-gray-900 leading-tight">{color.name}</p>
-          </div>
-          <span
-            className="mt-1 w-7 h-7 rounded-full border-2 border-white shadow-md flex-shrink-0"
-            style={{ backgroundColor: color.hex }}
-          />
-        </div>
-        {color.reason && (
-          <p className="text-sm text-gray-600 leading-relaxed pt-1 border-t border-gray-50">
-            {color.reason}
-          </p>
-        )}
+      <div className="p-4">
+        <p className="text-xs font-semibold text-gray-400 uppercase tracking-widest">{color.id}</p>
+        <p className="text-base sm:text-lg font-semibold text-gray-900 leading-tight">{color.name}</p>
       </div>
     </button>
   );
@@ -268,6 +307,7 @@ export default function Home() {
   const [loadingMessage, setLoadingMessage] = useState('');
   const [remaining, setRemaining] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
+  const [simCache, setSimCache] = useState<Record<string, CachedSim>>({});
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const recolorAbortRef = useRef<AbortController | null>(null);
@@ -415,6 +455,10 @@ export default function Home() {
         console.error('Recadrage post-IA échoué, image conservée telle quelle:', e);
       }
       setResultImage(finalUrl);
+      setSimCache((prev) => ({
+        ...prev,
+        [color.id]: { result: finalUrl, watermarked: prev[color.id]?.watermarked },
+      }));
       setStep('result');
       return true;
     } catch (err) {
@@ -429,7 +473,6 @@ export default function Home() {
         setError(msg);
       }
       setStep(onErrorStep);
-      setSelectedColor(null);
       return false;
     } finally {
       clearInterval(interval);
@@ -437,8 +480,29 @@ export default function Home() {
     }
   };
 
-  const handleColorSelect = async (color: Color) => {
-    if (!uploadedImage || busy) return;
+  const showCachedResult = (color: Color, cached: CachedSim) => {
+    setSelectedColor(color);
+    setResultImage(cached.result);
+    setWatermarkedImage(cached.watermarked ?? null);
+    setShareHint(null);
+    setError(null);
+    setStep('result');
+  };
+
+  const handlePickColor = (color: Color) => {
+    if (busy) return;
+    setSelectedColor(color);
+    setError(null);
+  };
+
+  const handleConfirmColor = async () => {
+    if (!uploadedImage || !selectedColor || busy) return;
+
+    const cached = simCache[selectedColor.id];
+    if (cached) {
+      showCachedResult(selectedColor, cached);
+      return;
+    }
 
     if (remaining !== null && remaining <= 0) {
       setError('Plus de simulations disponibles pour le moment.');
@@ -446,6 +510,7 @@ export default function Home() {
     }
 
     setBusy(true);
+    const color = selectedColor;
 
     // On réserve une simulation (décrément global).
     try {
@@ -488,12 +553,25 @@ export default function Home() {
   // ── Génération du watermark dès que le résultat est prêt ───────────────────
 
   useEffect(() => {
-    if (step === 'result' && resultImage && !watermarkedImage) {
-      createWatermarkedImage(resultImage)
-        .then(setWatermarkedImage)
-        .catch((e) => console.error('Watermark error:', e));
-    }
-  }, [step, resultImage, watermarkedImage]);
+    if (step !== 'result' || !resultImage || watermarkedImage || !selectedColor) return;
+    let cancelled = false;
+    createWatermarkedImage(resultImage)
+      .then((wm) => {
+        if (cancelled) return;
+        setWatermarkedImage(wm);
+        setSimCache((prev) => ({
+          ...prev,
+          [selectedColor.id]: {
+            result: prev[selectedColor.id]?.result ?? resultImage,
+            watermarked: wm,
+          },
+        }));
+      })
+      .catch((e) => console.error('Watermark error:', e));
+    return () => {
+      cancelled = true;
+    };
+  }, [step, resultImage, watermarkedImage, selectedColor]);
 
   // ── Download (image watermarkée) ───────────────────────────────────────────
 
@@ -574,6 +652,7 @@ export default function Home() {
     setSelectedColor(null);
     setResultImage(null);
     setWatermarkedImage(null);
+    setSimCache({});
     setError(null);
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
@@ -641,9 +720,10 @@ export default function Home() {
         {step === 'upload' && (
           <div className="text-center space-y-3 animate-fade-in">
             <h1 className="text-3xl md:text-4xl font-bold text-gray-900 tracking-tight text-balance">
-              Visualisez votre façade<br className="hidden md:block" /> en couleur
+              Visualisez votre façade<br className="hidden md:block" /> dans sa nouvelle{' '}
+              <ColorCyclingWord>couleur</ColorCyclingWord>
             </h1>
-            <p className="text-gray-500 text-base md:text-lg max-w-md mx-auto text-balance">
+            <p className="text-gray-500 text-base md:text-lg max-w-md mx-auto text-balance italic">
               Uploadez une photo de votre maison et découvrez 10 teintes adaptées à votre façade.
             </p>
           </div>
@@ -747,15 +827,25 @@ export default function Home() {
               </div>
             )}
 
-            <div>
-              <h2 className="text-xl font-bold text-gray-900 mb-6">Sélectionnez une couleur pour simuler le rendu sur votre façade</h2>
-              <div className="grid grid-cols-2 lg:grid-cols-3 gap-5">
+            <div className={selectedColor ? 'pb-28' : ''}>
+              <h2 className="text-xl font-bold text-gray-900 mb-2">
+                Sélectionnez une couleur
+              </h2>
+              <p className="text-sm text-gray-500 mb-6">
+                Touchez une teinte, puis confirmez pour lancer la simulation.
+                {Object.keys(simCache).length > 0 && (
+                  <> Les teintes déjà simulées se revoient sans relancer l’IA.</>
+                )}
+              </p>
+              <div className="grid grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
                 {colors.map((color) => (
                   <ColorCard
                     key={color.id}
                     color={color}
                     disabled={busy}
-                    onSelect={() => handleColorSelect(color)}
+                    selected={selectedColor?.id === color.id}
+                    cached={Boolean(simCache[color.id])}
+                    onSelect={() => handlePickColor(color)}
                   />
                 ))}
               </div>
@@ -832,55 +922,54 @@ export default function Home() {
         {/* ── STEP: Result ── */}
         {step === 'result' && uploadedImage && resultImage && selectedColor && (
           <div className="animate-fade-in space-y-8">
-            {/* Before / After */}
             <div>
               <h2 className="text-xl font-bold text-gray-900 mb-1">Avant / Après</h2>
               <p className="text-sm text-gray-500 mb-5">
                 Façade avec la couleur <strong>{selectedColor.fullName}</strong>
               </p>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {/* Before */}
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold uppercase tracking-widest text-gray-400">Avant</span>
-                  </div>
-                  <div className="rounded-2xl overflow-hidden shadow-sm border border-gray-100 aspect-[4/3] bg-gray-50">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={uploadedImage}
-                      alt="Façade originale"
-                      className="w-full h-full object-contain"
-                    />
-                  </div>
-                </div>
-
-                {/* After */}
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold uppercase tracking-widest text-gray-400">Après</span>
-                    <span
-                      className={`text-xs font-medium px-2.5 py-1 rounded-full ${
-                        isLightHex(selectedColor.hex) ? 'text-gray-800' : 'text-white'
-                      }`}
-                      style={{ backgroundColor: selectedColor.hex }}
-                    >
-                      {selectedColor.name}
-                    </span>
-                  </div>
-                  <div className="rounded-2xl overflow-hidden shadow-sm border border-gray-100 aspect-[4/3] relative bg-gray-50">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={watermarkedImage || resultImage}
-                      alt={`Façade avec ${selectedColor.name}`}
-                      className="w-full h-full object-contain"
-                    />
-                  </div>
-                </div>
-              </div>
+              <ComparisonSlider
+                beforeSrc={uploadedImage}
+                afterSrc={watermarkedImage || resultImage}
+                beforeAlt="Façade originale"
+                afterAlt={`Façade avec ${selectedColor.name}`}
+                afterBadge={selectedColor.name}
+                afterBadgeColor={selectedColor.hex}
+                afterBadgeLight={isLightHex(selectedColor.hex)}
+              />
             </div>
 
-            {/* Color info card */}
+            {colors.filter((c) => simCache[c.id]).length >= 2 && (
+              <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4">
+                <p className="text-xs font-semibold uppercase tracking-widest text-gray-400 mb-3">
+                  Teintes déjà simulées
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {colors.filter((c) => simCache[c.id]).map((c) => {
+                    const active = c.id === selectedColor.id;
+                    return (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() => showCachedResult(c, simCache[c.id])}
+                        className={`flex items-center gap-2 pl-1.5 pr-3 py-1.5 rounded-full text-sm font-medium transition-colors min-h-[40px] ${
+                          active
+                            ? 'bg-gray-900 text-white'
+                            : 'bg-gray-100 text-gray-800 hover:bg-gray-200'
+                        }`}
+                      >
+                        <span
+                          className="w-6 h-6 rounded-full border-2 border-white shadow-sm flex-shrink-0"
+                          style={{ backgroundColor: c.hex }}
+                        />
+                        {c.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             <div
               className="rounded-2xl p-5 flex items-center gap-4"
               style={{
@@ -895,7 +984,7 @@ export default function Home() {
               />
               <div className="flex-1 min-w-0">
                 <p className="font-semibold text-gray-900">{selectedColor.fullName}</p>
-                <p className="text-sm text-gray-600 mt-1">{selectedColor.reason}</p>
+                <p className="text-sm text-gray-500">Teinte du nuancier Gooweb Color</p>
               </div>
             </div>
 
@@ -956,7 +1045,6 @@ export default function Home() {
                     setStep('colors');
                     setResultImage(null);
                     setWatermarkedImage(null);
-                    setSelectedColor(null);
                     setShareHint(null);
                   }}
                   className="inline-flex items-center gap-2 text-base font-semibold text-blue-600 hover:text-blue-700 hover:underline underline-offset-4 transition-colors min-h-[44px]"
@@ -971,6 +1059,38 @@ export default function Home() {
           </div>
         )}
       </main>
+
+      {step === 'colors' && selectedColor && (
+        <div className="fixed bottom-0 inset-x-0 z-40 border-t border-gray-200/80 bg-[#F7F6F3]/95 backdrop-blur-md pb-safe">
+          <div className="max-w-5xl mx-auto px-4 py-3 flex items-center gap-3">
+            <div
+              className="w-10 h-10 rounded-lg flex-shrink-0 border border-white shadow"
+              style={{ backgroundColor: selectedColor.hex }}
+            />
+            <div className="flex-1 min-w-0">
+              <p className="font-semibold text-gray-900 truncate">{selectedColor.fullName}</p>
+              <p className="text-xs text-gray-500">
+                {simCache[selectedColor.id]
+                  ? 'Déjà simulée — sans nouveau crédit'
+                  : remaining !== null && remaining <= 0
+                    ? 'Plus de simulations disponibles'
+                    : '1 simulation sera utilisée'}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleConfirmColor}
+              disabled={
+                busy ||
+                (!simCache[selectedColor.id] && remaining !== null && remaining <= 0)
+              }
+              className="flex-shrink-0 bg-gray-900 text-white px-4 sm:px-5 py-3 min-h-[44px] rounded-full text-sm font-medium hover:bg-gray-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors shadow-sm"
+            >
+              {simCache[selectedColor.id] ? 'Voir le rendu' : 'Simuler cette teinte'}
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Footer */}
       <footer className="border-t border-gray-200/60 py-6 text-center">

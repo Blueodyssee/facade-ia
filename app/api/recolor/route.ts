@@ -24,6 +24,26 @@ function getModels(): string[] {
   ];
 }
 
+/** Assez pour une image ; le défaut OpenRouter (32768) bloque si le crédit restant est plus bas. */
+const IMAGE_MAX_TOKENS = 4096;
+
+function sleep(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function openRouterErrorHint(raw: string): string {
+  const lower = raw.toLowerCase();
+  if (
+    lower.includes('"code":402') ||
+    lower.includes('credits') ||
+    lower.includes('max_tokens') ||
+    lower.includes('in_flight')
+  ) {
+    return 'Le crédit IA est insuffisant pour le moment. Réessayez dans une minute.';
+  }
+  return '';
+}
+
 function extractResultUrl(data: unknown): string | undefined {
   const message = (data as {
     choices?: Array<{
@@ -136,10 +156,10 @@ ${keepRule}`
     content.push({ type: 'text', text: prompt });
 
     const models = getModels();
-    let data: unknown = null;
     let lastErr = '';
 
-    for (const model of models) {
+    for (let i = 0; i < models.length; i++) {
+      const model = models[i];
       const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
         method: 'POST',
         headers: {
@@ -150,6 +170,7 @@ ${keepRule}`
         },
         body: JSON.stringify({
           model,
+          max_tokens: IMAGE_MAX_TOKENS,
           modalities: ['image', 'text'],
           messages: [{ role: 'user', content }],
         }),
@@ -158,10 +179,13 @@ ${keepRule}`
       if (!res.ok) {
         lastErr = await res.text();
         console.error(`Recolor model ${model} failed:`, lastErr.slice(0, 400));
+        const creditIssue = Boolean(openRouterErrorHint(lastErr));
+        // Pause courte : évite l’erreur « in-flight » sur le modèle suivant.
+        if (i < models.length - 1) await sleep(creditIssue ? 2000 : 400);
         continue;
       }
 
-      data = await res.json();
+      const data = await res.json();
       const resultUrl = extractResultUrl(data);
       if (resultUrl) {
         return NextResponse.json({ resultUrl, model });
@@ -169,24 +193,26 @@ ${keepRule}`
 
       lastErr = `No image in response from ${model}`;
       console.error(lastErr, JSON.stringify(data).slice(0, 300));
-      data = null;
     }
 
+    const creditMsg = openRouterErrorHint(lastErr);
     throw new Error(
-      lastErr
-        ? `Recoloring failed: ${lastErr.slice(0, 280)}`
-        : 'Recoloring failed: no model available'
+      creditMsg ||
+        (lastErr
+          ? `Recoloring failed: ${lastErr.slice(0, 280)}`
+          : 'Recoloring failed: no model available')
     );
   } catch (err) {
     console.error('Recolor error:', err);
     const message = err instanceof Error ? err.message : 'Erreur inconnue';
-    // Ne pas renvoyer de corps OpenRouter brut trop long au client
+    const creditMsg = openRouterErrorHint(message);
     const safe =
-      message.includes('OPENROUTER') || message.includes('OpenRouter')
+      creditMsg ||
+      (message.includes('OPENROUTER') || message.includes('OpenRouter')
         ? 'Le service de recoloriage est temporairement indisponible. Réessayez dans un instant.'
         : message.startsWith('Recoloring failed')
           ? 'Le recoloriage a échoué. Réessayez avec une autre photo ou teinte.'
-          : message;
+          : message);
     return NextResponse.json({ error: safe }, { status: 500 });
   }
 }
