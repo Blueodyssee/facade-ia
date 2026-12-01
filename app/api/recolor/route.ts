@@ -39,7 +39,7 @@ function openRouterErrorHint(raw: string): string {
     lower.includes('max_tokens') ||
     lower.includes('in_flight')
   ) {
-    return 'Le crédit IA est insuffisant pour le moment. Réessayez dans une minute.';
+    return 'Le crédit IA (OpenRouter) est insuffisant : rechargez le compte pour lancer le recoloriage.';
   }
   return '';
 }

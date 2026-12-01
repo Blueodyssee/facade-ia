@@ -67,8 +67,15 @@ Si ce n'est pas une façade (paysage, intérieur, objet, personne, etc.) :
     if (!res.ok) {
       const err = await res.text();
       console.error('Analyze OpenRouter error:', err.slice(0, 400));
+      const lower = err.toLowerCase();
+      const creditIssue =
+        res.status === 402 || lower.includes('credits') || lower.includes('weight_exceeds_budget');
       return NextResponse.json(
-        { error: 'L\'analyse a échoué. Réessayez dans un instant.' },
+        {
+          error: creditIssue
+            ? 'Le crédit IA (OpenRouter) est insuffisant : rechargez le compte pour lancer l\'analyse.'
+            : 'L\'analyse a échoué. Réessayez dans un instant.',
+        },
         { status: 502 }
       );
     }
